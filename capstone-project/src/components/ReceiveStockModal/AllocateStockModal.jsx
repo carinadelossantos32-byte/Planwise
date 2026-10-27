@@ -21,6 +21,7 @@ export const STOCK_CONFIG = {
 
 // One running number per method, kept in inventory/batchCounters as { [methodId]: lastNumber }
 const COUNTER_REF = ["inventory", "batchCounters"];
+// e.g. BATCH-C-0001
 const batchNumber = (code, seq) => `BATCH-${code}-${String(seq).padStart(4, "0")}`;
 
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
@@ -40,6 +41,7 @@ export function stockableMethods(methods) {
 // yyyy-mm-dd in local time, for <input type="date">
 const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
+// Allocate Stock popup: records a delivery for one RHU (adds stock, creates a batch, logs history)
 export default function ReceiveStockModal({ rhu, methods, onClose, onDone }) {
     const options = stockableMethods(methods);
     const [methodId, setMethodId] = useState("");
@@ -57,6 +59,7 @@ export default function ReceiveStockModal({ rhu, methods, onClose, onDone }) {
     const isBox = unit === "box";
     const base = cfg && Number(qty) > 0 ? Number(qty) * (isBox ? Number(packSize) || 0 : 1) : 0;
 
+    // selects a method, resets the unit and box fields, and previews the next batch number
     function pickMethod(id) {
         const next = options.find((m) => m.id === id)?.cfg;
         setMethodId(id);
@@ -72,6 +75,7 @@ export default function ReceiveStockModal({ rhu, methods, onClose, onDone }) {
         }
     }
 
+    // validates the form, then saves the batch, stock totals and history in one transaction
     async function submit() {
         const n = Number(qty);
         const pack = isBox ? Number(packSize) : 1;

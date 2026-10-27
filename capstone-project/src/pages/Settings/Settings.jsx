@@ -11,12 +11,14 @@ import RhuManagement from "../RhuManagement/RhuManagement"
 import { auth, db, doc, getDoc } from "../../firebase-config"
 import { onAuthStateChanged } from "firebase/auth";
 
+// Settings page: side menu that switches between the settings sections
 function Settings(){
     const navigate = useNavigate();
     const [activePage, setActivePage] = useState("account");
     const [userRole, setUserRole] = useState(null);
     const isHealth = userRole === "health";
- 
+
+   // reads the signed-in user's role (users/{email}) so the Low Stock tab shows for health users only
    useEffect(() => {
        const unsubscribe = onAuthStateChanged(auth, async (user) => {
            if (!user) {

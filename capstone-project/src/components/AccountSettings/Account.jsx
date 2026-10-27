@@ -4,6 +4,7 @@ import { useState,useEffect } from "react";
 import { getAuth } from "firebase/auth";
 import {db} from "../../firebase-config";
 import {doc, getDoc, updateDoc} from "firebase/firestore";
+// Account tab: view and update the signed-in user's username and email
 function Account(){
     const [showModal,setShowModal]=useState(false);
     const [hasChanges, setHasChanges]=useState(false);
@@ -19,6 +20,7 @@ function Account(){
        
     });
 
+        // checks the username while typing: 3+ characters, letters/numbers/underscore only, at least 1 number
         function verifyUsername(e) {
             let tempUsername = e.target.value;
             setUserData({...userData, username: tempUsername});
@@ -39,6 +41,7 @@ function Account(){
             }
         }
 
+        // checks the email format while typing
         function verifyEmail(e) {
             let tempEmail = e.target.value;
             setUserData({...userData, email: tempEmail});
@@ -53,6 +56,7 @@ function Account(){
             }
         }
 
+            // loads the signed-in user's profile from users/{email}
             useEffect(() => {
                 const fetchUser = async () => {
                     const auth = getAuth();
@@ -78,6 +82,7 @@ function Account(){
                 fetchUser();
             }, []);
 
+            // re-checks the form, then saves the username and email to users/{email}
             async function handleUpdateInfo(){
                 const nextErrors = { ...errors };
                 let hasError = false;

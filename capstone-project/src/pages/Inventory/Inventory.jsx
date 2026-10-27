@@ -19,6 +19,7 @@ const VISIBLE_LOW_METHODS = 1;
 const CHART_COLORS = { normal: "#2f5bff", low: "#E0563D" };
 
 
+// chart tooltip: resident count of the hovered RHU
 function PopulationTooltip({ active, payload }) {
     if (!active || !payload?.length) return null;
     return (
@@ -31,6 +32,7 @@ function PopulationTooltip({ active, payload }) {
     );
 }
 
+// chart tooltip: total stock of the hovered RHU
 function StockTooltip({ active, payload }) {
     if (!active || !payload?.length) return null;
     return (
@@ -43,6 +45,7 @@ function StockTooltip({ active, payload }) {
     );
 }
 
+// Inventory page: stock overview and charts per RHU, with allocate / deduct actions and RHU details
 function Inventory() {
     const [editingRHUId, setEditingRHUId] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -89,6 +92,7 @@ function Inventory() {
     const [limitsByMethod, setLimitsByMethod] = useState({});
     const [lowStockModal, setLowStockModal] = useState(null);
 
+        // keeps the per-method low-stock limits (set in Settings) up to date
         useEffect(() => {
             const ref = doc(db, "lowStock", "lowStockLimit");
             const unsub = onSnapshot(ref, (snap) => {
@@ -97,11 +101,13 @@ function Inventory() {
             return () => unsub();
         }, []);
 
+    // opens the allocate-stock modal for one RHU
     function openRhuAllocate(item) {
         setAllocRHU(item);
         setShowRhuAllocate(true);
     }
 
+    // closes the allocate-stock modal
     function closeRhuAllocate() {
         setShowRhuAllocate(false);
         setAllocRHU(null);
@@ -121,17 +127,20 @@ function Inventory() {
     }
 
 
+    // opens the issue-stock (deduct) modal for one RHU
     function openRhuDeduct(item) {
         setDeductRHU(item);
         setShowRhuDeduct(true);
     }
 
+    // closes the issue-stock (deduct) modal
     function closeRhuDeduct() {
         setShowRhuDeduct(false);
         setDeductRHU(null);
     }
 
 
+    // loads every RHU document (sorted by id) and refreshes the charts
     async function fetchRHUData() {
         setIsLoading(true);
         const refreshed = await getDocs(collection(db, "rhu"));
@@ -142,6 +151,7 @@ function Inventory() {
         setChartRefreshKey(prevKey => prevKey + 1);
         setIsLoading(false);
     }
+    // first load: the RHU list and the overall low-stock limit
     useEffect(() => {
 
         async function fetchInventoryData() {
@@ -156,12 +166,14 @@ function Inventory() {
     }, []);
 
 
+    // true when the entered amount is a number above 0
     function handleAllocateValue(value) {
         const number = Number(value);
 
         return number > 0;
     }
 
+    // checks the bulk deduction (method, amounts, available stock) before showing the confirmation
     function handleConfirmDeduct() {
         const fail = (msg) => {
             setDeductError(msg);
@@ -186,6 +198,7 @@ function Inventory() {
         setShowDeductModal(false);
     }
 
+    // deducts the entered amounts from each RHU in one transaction and logs each one in history
     async function ConfirmDeduction() {
         const entries = Object.entries(deductValue).filter(([_, q]) => Number(q) > 0);
         if (!bulkDeductMethod || entries.length === 0) return;
@@ -248,6 +261,7 @@ function Inventory() {
         }
     }
 
+    // splits the total stock among all RHUs by their share of the population and saves it
     async function ConfirmAllocation() {
         try {
             const totalPopulation = rhuData.reduce((sum, item) => sum + Number(item.total_population || 0), 0);
@@ -291,6 +305,7 @@ function Inventory() {
 
 
 
+    // checks the total stock entered before showing the allocation confirmation
     function handleStockValue() {
 
         const currentNumber = Number(stockValue);
@@ -305,6 +320,7 @@ function Inventory() {
 
     }
 
+    // RHUs in order of the number in their name (RHU 1, RHU 2, ...)
     const sortedRHUData = useMemo(() => [...rhuData].sort((a, b) => {
         const numA = parseInt(a.name.replace(/\D/g, ""));
         const numB = parseInt(b.name.replace(/\D/g, ""));
@@ -323,10 +339,12 @@ function Inventory() {
         stock: FP_METHODS.reduce((sum, m) => sum + Number(item.stockByMethod?.[m.id] ?? 0), 0),
     })), [sortedRHUData]);
 
+    // keeps digits only
     const population = (value) => {
         return value.replace(/[^\d]/g, '');
     };
 
+    // updates the population of the RHU being edited
     const handleTotalPopulation = (value) => {
         setSelectedRHU((prev) => ({
             ...prev,
@@ -335,6 +353,7 @@ function Inventory() {
     };
 
 
+    // changes the barangay name at this position in the RHU being edited
     function handleBarangay(index, value) {
         if (!selectedRHU) return;
         const updatedBarangays = [...(selectedRHU.barangays || [])];
@@ -342,6 +361,7 @@ function Inventory() {
         setSelectedRHU({ ...selectedRHU, barangays: updatedBarangays });
     }
 
+    // removes the barangay at this position from the RHU being edited
     function handleRemoveBarangay(index) {
         if (!selectedRHU) return;
         setSelectedRHU({
@@ -350,6 +370,7 @@ function Inventory() {
         });
     }
 
+    // adds an empty barangay row to the RHU being edited
     function handleAddBarangay() {
         if (!selectedRHU) return;
         setSelectedRHU({
@@ -359,6 +380,7 @@ function Inventory() {
     }
 
 
+    // saves the edited barangay list and population to Firestore, skipping blank rows
     async function handleSaveBarangayChanges() {
         if (!selectedRHU) return;
         const updatedBarangays = (selectedRHU.barangays || []).filter((item) => item && item.trim() !== "");
@@ -393,7 +415,9 @@ function Inventory() {
 
 
     }
+    // total units on hand across all FP methods for one RHU
     const stockTotal = (item) => FP_METHODS.reduce((sum, m) => sum + Number(item.stockByMethod?.[m.id] ?? 0), 0);
+    // largest RHU total, used to scale the stock bars
     const maxStock = Math.max(...sortedRHUData.map(stockTotal), 1);
 
     // An RHU is low when any method is at or under the limit set for it in Settings

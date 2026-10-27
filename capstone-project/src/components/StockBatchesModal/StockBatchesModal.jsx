@@ -7,6 +7,7 @@ import "./stock-batches-modal.css";
 
 const DEFAULT_NOTICE_MONTHS = 1; // same default the expiry email check uses
 
+// the same date with the time set to midnight
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 // `date` plus `months` calendar months; the day is clamped to the end of a shorter month
@@ -17,7 +18,9 @@ function addMonths(date, months) {
     return target;
 }
 
+// e.g. "Jan 5, 2026"
 const formatDate = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+// "1 month" / "3 months"
 const monthsLabel = (n) => `${n} ${n === 1 ? "month" : "months"}`;
 
 // batches of one method that still have stock, soonest expiry first (batches without one go last)
@@ -28,11 +31,13 @@ function methodBatches(batches, methodId) {
         .sort((a, b) => (a.expiresOn?.getTime() ?? Infinity) - (b.expiresOn?.getTime() ?? Infinity));
 }
 
+// popup listing each batch's expiration date and alert date, per method, for one RHU
 export default function StockBatchesModal({ rhu, methods, onClose }) {
     const [batches, setBatches] = useState(null);   // null while loading
     const [settings, setSettings] = useState({});
     const [error, setError] = useState("");
 
+    // loads this RHU's batches and the expiry notice settings
     useEffect(() => {
         let live = true;
         Promise.all([
@@ -51,6 +56,7 @@ export default function StockBatchesModal({ rhu, methods, onClose }) {
         return () => { live = false; };
     }, [rhu.id]);
 
+    // closes the modal when Escape is pressed
     useEffect(() => {
         const onKey = (e) => { if (e.key === "Escape") onClose(); };
         document.addEventListener("keydown", onKey);
@@ -103,7 +109,8 @@ export default function StockBatchesModal({ rhu, methods, onClose }) {
                                                 {rows.map((b, i) => {
                                                     const expiresOn = b.expiresOn;
                                                     const alertOn = expiresOn ? addMonths(expiresOn, -notice) : null;
-                                                    const status = !expiresOn ? "" : expiresOn <= today ? "expired" : alertOn <= today ? "due" : "";
+                                                    // expired = past its expiry date; due = inside the notice window
+                                                    const status =!expiresOn ? "" : expiresOn <= today ? "expired" : alertOn <= today ? "due" : "";
                                                     return (
                                                         <tr key={b.id}>
                                                             <td>

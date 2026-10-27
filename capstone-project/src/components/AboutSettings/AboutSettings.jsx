@@ -1,6 +1,7 @@
 import "./about-settings.css";
 import { Mail, Phone, Clock } from "lucide-react";
 
+// About tab: system info, support contact and office hours
 function AboutSettings(){
     return(
         <div id="about-settings-page-container" className="settings-page">

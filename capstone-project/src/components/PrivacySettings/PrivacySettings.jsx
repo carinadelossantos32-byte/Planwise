@@ -5,6 +5,7 @@ import {  EmailAuthProvider, reauthenticateWithCredential, updatePassword } from
 import { auth } from "../../firebase-config";
 
 
+// Privacy & Security tab: change the account password
 function PrivacySettings(){
     const [showPassword, setShowPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
@@ -19,6 +20,7 @@ function PrivacySettings(){
 
                  
 
+                // checks the fields, confirms the current password, then sets the new password
                 async function handleUpdatePassword(){
                     const nextErrors = {
                         currentPassword: "",
@@ -71,6 +73,7 @@ function PrivacySettings(){
                     }
             }               
 
+        // checks while typing that the current password is not empty
         function verifyCurrentPassword(e){
             let tempPass = e.target.value;
             setPasswordData({...passwordData, currentPassword: tempPass});
@@ -80,6 +83,7 @@ function PrivacySettings(){
                 setErrors({...errors, currentPassword: "Please enter your current password"});
         }
 
+        // checks the new password while typing: length, a number, an uppercase letter, a special character
         function verifyNewPassword(e){
             let tempNewPass = e.target.value;
             setPasswordData({...passwordData, newPassword: tempNewPass});
@@ -98,6 +102,7 @@ function PrivacySettings(){
             
         }
 
+        // checks while typing that the confirmation matches the new password
         function verifyConfirmPassword(e){
             let tempConfirmPass = e.target.value;
             setPasswordData({...passwordData, confirmPassword: tempConfirmPass});

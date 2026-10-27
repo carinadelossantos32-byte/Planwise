@@ -11,6 +11,7 @@ import ReportSelect from "../ReportSelect/ReportSelect";
 const baseOf = (methodId) => STOCK_CONFIG[methodId]?.base ?? "pcs";
 const toBase = (entry) => Number(entry.qty) * (entry.unit === "box" ? Number(entry.packSize) : 1);
 
+// Low Stock tab: stock limit and expiry notice (months) per FP method, saved to lowStock/lowStockLimit
 function LowStockSettings() {
     const [alertsEnabled, setAlertsEnabled] = useState(true);
     const [limits, setLimits] = useState({});       // { [methodId]: { qty, unit, packSize } }
@@ -20,6 +21,7 @@ function LowStockSettings() {
     const [toastTitle, setToastTitle] = useState("");
     const [toastMessage, setToastMessage] = useState("");
 
+    // loads the saved alert switch, limits and expiry notice months
     useEffect(() => {
         async function loadSettings() {
             const snap = await getDoc(doc(db, "lowStock", "lowStockLimit"));
@@ -38,9 +40,11 @@ function LowStockSettings() {
         loadSettings();
     }, []);
 
+    // the limit entry of one method, or an empty one if none is set yet
     const entryOf = (methodId) => limits[methodId] ?? { qty: "", unit: baseOf(methodId), packSize: "" };
 
-    const handleLimitChange = (methodId, field, value) => {
+    // updates the quantity, unit or box size of one method's limit
+    const handleLimitChange =(methodId, field, value) => {
         setLimits(prev => {
             const entry = { ...entryOf(methodId), ...prev[methodId] };
             if (field === "unit") {
@@ -61,9 +65,11 @@ function LowStockSettings() {
             [methodId]: value === "" ? "" : Math.max(0, Math.floor(Number(value)))
         }));
     };
-    const handleNoticeChange = monthsHandler(setNotice);
+    // updates the expiry notice (months) of one method
+    const handleNoticeChange =monthsHandler(setNotice);
 
-    const handleApplyGlobal = () => {
+    // copies the quick-set quantity to every method's limit
+    const handleApplyGlobal =() => {
         if (!globalValue && globalValue !== 0) return;
         setLimits(prev => Object.fromEntries(FP_METHODS.map((m) => [
             m.id,
@@ -71,6 +77,7 @@ function LowStockSettings() {
         ])));
     };
 
+    // converts the limits to base units, saves them with the notice months, then shows a toast
     const handleSave = async () => {
         const missingBox = FP_METHODS.find((m) => {
             const e = entryOf(m.id);
