@@ -13,58 +13,185 @@ PlanWise is developed to assist authorized personnel in managing family planning
 ## Features and Modules
 
 ### 1. Login and Authentication
-- Provides a login interface for authorized users.
-- Supports user authentication through Firebase Authentication.
-- Helps restrict system access to authorized personnel.
+- Provides a login interface for authorized users via Firebase Authentication.
+- Enforces Role-Based Access Control (RBAC) through Firestore (`users/{email}`), separating **CPD (`cpd`)** and **City Health Office / RHU (`health`)** permissions.
 
 ### 2. Dashboard
 - Displays key statistics related to family planning operations.
 - Presents summaries of client records, family planning methods, referrals, and other relevant indicators.
-- Provides an overview of the system's current data.
 
 ### 3. Client Records
-- Supports the management of client information.
-- Provides functionality for viewing, adding, updating, and managing client records, according to implemented permissions.
-- Organizes family planning information for easier retrieval and monitoring.
-- Supports digital recordkeeping for RPFP operations.
+- Syncs field submissions directly from **KoboToolbox** (`koboSync`, `koboSyncPrivate`, and `syncKoboSignature`).
+- Supports viewing, adding, and updating client records (`clients_public`, `clients_private`, `clients_referred`).
+- Enforces non-destructive recordkeeping: records are archived rather than permanently deleted.
 
 ### 4. Inventory Management
-- Monitors available contraceptive supplies.
-- Supports inventory updates and stock monitoring.
-- Helps identify supplies that require replenishment.
-- Organizes inventory information for easier tracking and reporting.
+- Monitors available contraceptive supplies across Rural Health Units (`rhu` and `rhu/{rhuId}/batches`).
+- Restricts stock modifications exclusively to `health` personnel while allowing `cpd` read access.
+- Triggers automated email notifications via **Brevo SMTP** for low-stock thresholds (`checkLowStock`) and upcoming batch expirations (`checkExpiringStock`).
 
 ### 5. GIS Map
-- Integrates the Google Maps API for geographic visualization.
-- Displays relevant client distribution and location information at the barangay level.
-- Supports geographic analysis of family planning data.
-- Helps authorized personnel understand the distribution of clients across the City of Malolos.
+- Integrates Google Maps JavaScript API, MarkerClusterer, and Turf.js for barangay-level visualization.
+- Automatically geocodes client addresses (`geocodeAddressBatch` via Google Geocoding API with OpenStreetMap Nominatim fallback) and reverse-geocodes GPS coordinates (`reverseGeocodeBatch`).
 
 ### 6. Reports
-- Provides reports for monitoring family planning operations.
-- Organizes client, statistical, referral, and inventory information into reports where supported by the implementation.
-- Supports report filtering using available criteria, such as reporting period, barangay, or family planning method.
-- Helps authorized personnel review summarized operational data.
+- Generates printable PDF and Excel reports (`jsPDF`, `ExcelJS`) filtered by reporting period, barangay, or family planning method.
+- Renders high-resolution barangay map snapshots (`staticMapImage`) and embeds synced client signatures (`getClientSignatureImages`).
 
 ### 7. Settings and Access Control
-- Provides system settings and configuration options.
-- Supports user and access management according to implemented functionality.
-- Helps maintain appropriate access to system modules and information.
+- Manages low-stock thresholds, expiration notice periods (`lowStock/lowStockLimit`), and staff role assignments.
 
 ## Technologies Used
 
 | Category | Technology |
 |---|---|
-| Frontend | React.js |
-| Programming Languages | JavaScript, HTML, CSS |
-| Backend Services | Firebase |
-| Database | Cloud Firestore |
+| Frontend | React 19, Vite 8, DaisyUI / CSS |
+| Programming Languages | JavaScript (ES Modules), HTML, CSS |
+| Backend & Serverless | Firebase Cloud Functions v2 (Node.js 24, `asia-southeast1`) |
+| Database & Storage | Cloud Firestore, Firebase Storage |
 | Authentication | Firebase Authentication |
-| File Storage | Firebase Storage |
-| Mapping and Geolocation | Google Maps API |
+| Field Data Collection | KoboToolbox REST API v2 |
+| Email Notifications | Brevo SMTP Relay (`nodemailer`) |
+| Mapping and Geolocation | Google Maps JS API, Geocoding API, Maps Static API, Turf.js, Nominatim |
 | UI/UX Design | Figma |
 | Version Control | Git and GitHub |
-| Development Environment | Visual Studio Code |
+
+## System Architecture & Cloud Functions
+
+All backend functions are deployed in the **`asia-southeast1`** region (`functions/index.js`):
+
+| Function Name | Trigger Type | Purpose |
+| :--- | :--- | :--- |
+| `checkExpiringStock` | Scheduled (`08:00 Asia/Manila` daily) | Checks RHU stock batches against configured notice months and emails all staff via Brevo. |
+| `checkLowStock` | Firestore (`rhu/{rhuId}` update) | Sends Brevo low-stock alert emails when `stockByMethod` drops to or below threshold limits. |
+| `koboSync` | HTTPS Request (Auth Token) | Fetches and normalizes public client submissions from KoboToolbox Form 1. |
+| `koboSyncPrivate` | HTTPS Request (Auth Token) | Fetches and normalizes private client submissions from KoboToolbox Form 2. |
+| `syncKoboSignature` | HTTPS Callable | Downloads Kobo signature attachments, saves them to Firebase Storage, and links URLs to Firestore. |
+| `geocodeAddressBatch` | HTTPS Callable | Converts Malolos client addresses into coordinates using Google Geocoding API (30-day cache) + Nominatim fallback. |
+| `reverseGeocodeBatch` | HTTPS Callable | Resolves GPS coordinates into street addresses with Firestore caching. |
+| `staticMapImage` | HTTPS Callable | Generates static PNG maps with barangay boundaries and color-coded markers for PDF exports. |
+| `getClientSignatureImages` | HTTPS Callable | Securely retrieves client signature images from Cloud Storage for PDF report embedding. |
+
+## Project Structure
+
+```text
+Planwise/
+└── capstone-project/
+    ├── functions/
+    │   ├── .env                 # Local Brevo SMTP credentials (gitignored)
+    │   ├── .env.example         # Template for Cloud Functions environment variables
+    │   ├── index.js             # Cloud Functions v2 (Kobo sync, Brevo alerts, Geocoding, Maps)
+    │   └── package.json         # Backend dependencies (Node 24)
+    ├── public/                  # Static assets
+    ├── src/
+    │   ├── assets/              # Images and icons
+    │   ├── components/          # Reusable UI components and modals
+    │   ├── data/                # Barangay boundaries and reference data
+    │   ├── pages/               # Application views (Dashboard, Client Records, Inventory, GIS Map, Reports, Settings, Login)
+    │   ├── utils/               # Helper functions and formatters
+    │   ├── App.jsx              # Root router and layout wrapper
+    │   ├── firebase-config.js   # Firebase SDK initialization (Auth, Firestore, Storage, Functions)
+    │   └── main.jsx             # React entry point
+    ├── .env.example             # Template for frontend environment variables
+    ├── .firebaserc              # Firebase project alias (planwise-5e5fe)
+    ├── .gitignore               # Git ignore rules
+    ├── firebase.json            # Hosting, Functions, Firestore, and Storage configuration
+    ├── firestore.rules          # Role-based Firestore security rules (cpd vs. health)
+    ├── storage.rules            # Cloud Storage upload validation and access rules
+    ├── package.json             # Frontend dependencies and Vite scripts
+    └── vite.config.js           # Vite build configuration
+```
+
+## System Requirements
+
+- **Node.js v24** and **npm** (required for Cloud Functions compatibility)
+- **Firebase CLI** (`npm install -g firebase-tools`)
+- **Git**
+- Access to the client's Firebase / Google Cloud project, KoboToolbox account, and Brevo SMTP account
+
+## Getting Started (Local Setup)
+
+### 1. Clone the Repository and Install Dependencies
+
+```bash
+git clone <NEW_CLIENT_REPOSITORY_URL>
+cd capstone-project
+npm install
+```
+
+Install Cloud Functions dependencies:
+
+```bash
+cd functions
+npm install
+cd ..
+```
+
+### 2. Configure Environment Variables & Secrets
+
+1. **Frontend Configuration:** Verify `src/firebase-config.js` points to the active Firebase project and ensure `.env` is configured using `.env.example`:
+   ```env
+   VITE_GOOGLE_MAPS_API_KEY=your_frontend_google_maps_api_key
+   ```
+2. **Backend SMTP Configuration:** Copy `functions/.env.example` to `functions/.env` and fill in the verified Brevo credentials:
+   ```env
+   BREVO_LOGIN=your_brevo_smtp_login
+   BREVO_SMTPKEY=your_brevo_smtp_key
+   BREVO_FROM_EMAIL=verified_office_sender@malolos.gov.ph
+   ```
+3. **Firebase Secret Manager (Production API Keys):** Register the external API secrets in Firebase:
+   ```bash
+   firebase functions:secrets:set KOBO_TOKEN
+   firebase functions:secrets:set GOOGLE_MAPS_KEY
+   firebase functions:secrets:set GOOGLE_STATIC_KEY
+   ```
+
+### 3. Run the Development Server
+
+```bash
+# Start the Vite frontend server (http://localhost:5173)
+npm run dev
+
+# Optional: Start local Firebase Functions emulator
+cd functions && npm run serve
+```
+
+## Deployment
+
+### 1. Authenticate and Select Project
+
+```bash
+firebase login
+firebase use planwise-5e5fe
+```
+
+### 2. Build the Production Bundle
+
+```bash
+npm run build
+```
+
+### 3. Deploy to Firebase
+
+```bash
+# Deploy Hosting, Cloud Functions, Firestore Rules, and Storage Rules
+firebase deploy
+```
+
+To deploy individual components:
+
+```bash
+firebase deploy --only hosting
+firebase deploy --only functions
+firebase deploy --only firestore:rules,storage
+```
+
+## Security & Data Privacy Architecture
+
+- **Role-Based Access Control:** Staff accounts must exist in both **Firebase Authentication** and the Firestore **`users/{email}`** collection with `role: "cpd"` or `role: "health"`.
+- **Immutable Client Records:** `firestore.rules` prevents client-side deletion (`allow delete: if false`) across all client and inventory collections to preserve audit trails.
+- **Protected Storage:** Referral slip uploads (`referral_slips/`) are restricted to authenticated image files under 10 MB. Client signatures (`signatures/`) are closed to direct client writes and managed exclusively by Cloud Functions.
+- **API Key Restrictions:** Frontend Google Maps keys must be restricted by HTTP referrer (authorized domains only), while backend Geocoding, Static Maps, and KoboToolbox tokens are isolated inside Google Cloud Secret Manager.
 
 ## Team Members and Module Assignments
 
@@ -76,183 +203,12 @@ PlanWise is developed to assist authorized personnel in managing family planning
 | Margareth Ignacio | Dashboard and Login |
 | Janelle Santos | Reports |
 
-Each team member is responsible for developing, testing, and maintaining their assigned module while coordinating with the rest of the team to ensure compatibility with the overall system.
-
-## System Requirements
-
-Before running the project locally, make sure you have the following installed or configured:
-
-- Node.js and npm
-- Git
-- Visual Studio Code or another compatible code editor
-- Access to the project's Firebase configuration
-- A Google Maps API key with the required APIs enabled
-- Internet connection for Firebase services and Google Maps functionality
-
-## Getting Started
-
-### 1. Clone the Repository
-
-Open a terminal and run:
-
-```bash
-git clone <YOUR_REPOSITORY_URL>
-```
-
-Replace `<YOUR_REPOSITORY_URL>` with the actual URL of the PlanWise repository.
-
-### 2. Navigate to the Project Folder
-
-```bash
-cd <YOUR_PROJECT_FOLDER>
-```
-
-Replace `<YOUR_PROJECT_FOLDER>` with the actual directory name created when cloning the repository.
-
-### 3. Install Dependencies
-
-Run the following command in the project directory:
-
-```bash
-npm install
-```
-
-This installs the dependencies specified in `package.json`.
-
-### 4. Configure Firebase
-
-Ensure the project has the correct Firebase configuration for the development environment.
-
-The configuration may include the Firebase project ID and the necessary application keys. Follow the configuration structure already used in the repository.
-
-Required Firebase services may include:
-
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Storage
-
-**Security note:** Do not commit service-account credentials, private keys, passwords, or other confidential configuration values to the repository.
-
-### 5. Configure Google Maps API
-
-Configure the Google Maps API key using the method supported by the project.
-
-If the project uses Vite environment variables, the configuration may look like this:
-
-```env
-VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key
-```
-
-The exact variable name must match the one referenced in the application code.
-
-Make sure the required Google Maps APIs are enabled in Google Cloud Console, billing is configured when required, and API key restrictions are appropriate for the development and production environments.
-
-Remember that frontend environment variables may be included in the browser bundle. Do not treat them as secret credentials; protect the API key through appropriate restrictions.
-
-### 6. Run the Development Server
-
-For projects configured with the Vite development server, run:
-
-```bash
-npm run dev
-```
-
-If the project uses another build tool, check the `scripts` section of `package.json` for the correct command.
-
-### 7. Open the Application
-
-After the development server starts, open the local URL displayed in the terminal, commonly:
-
-```text
-http://localhost:5173
-```
-
-The actual address may differ depending on the project configuration.
-
-## Project Structure
-
-The exact directory structure depends on the current implementation. The following is an illustrative structure; adjust it to match the actual repository.
-
-```text
-PlanWise/
-├── public/
-│   └── assets/
-├── src/
-│   ├── components/
-│   ├── pages/
-│   │   ├── Dashboard/
-│   │   ├── ClientRecords/
-│   │   ├── Inventory/
-│   │   ├── GISMap/
-│   │   ├── Reports/
-│   │   ├── Settings/
-│   │   └── Login/
-│   ├── services/
-│   ├── firebase-config.js
-│   ├── App.jsx
-│   └── main.jsx
-├── .env.example
-├── .gitignore
-├── package.json
-└── README.md
-```
-
-Some folders or files may be located elsewhere in the existing project.
-
-## Development Guidelines
-
-To maintain code quality and reduce conflicts during development, team members should follow these guidelines:
-
-1. **Follow the existing project structure.** Avoid unnecessary changes to shared files.
-2. **Work on assigned modules.** Coordinate with other members when changes affect shared components or services.
-3. **Use version control.** Commit meaningful changes and use branches when appropriate.
-4. **Test before merging.** Verify that module changes work correctly and do not break other features.
-5. **Maintain consistent coding conventions.** Use clear component names and reusable code where practical.
-6. **Coordinate database changes.** Discuss changes to Firestore collections, fields, and data structures before implementing them.
-7. **Protect configuration files.** Keep confidential credentials out of public commits.
-8. **Use test data.** Avoid exposing real client information during development, testing, and demonstrations.
-
-## Data Privacy and Security
-
-PlanWise may process sensitive family planning and health-related information. All team members should handle data responsibly throughout development and testing.
-
-- Use dummy or properly authorized data for development and demonstrations.
-- Restrict access to client records and other sensitive information.
-- Avoid publishing personally identifiable information in GitHub repositories, screenshots, logs, and documentation.
-- Configure Firebase security rules to prevent unauthorized access.
-- Apply appropriate Google Maps API key restrictions.
-- Avoid exposing sensitive client locations through public maps or unauthorized reports.
-- Follow applicable data protection requirements and the policies of the project stakeholders.
-
-## Project Objectives
-
-PlanWise aims to:
-
-- Digitize and organize family planning client records.
-- Improve the monitoring of contraceptive inventory.
-- Provide geographic visualization of client distribution across barangays.
-- Simplify the generation and review of family planning reports.
-- Provide a centralized system for authorized personnel.
-- Support more organized and efficient RPFP monitoring and reporting in the City of Malolos.
-
 ## Project Information
 
-**Project Name:** PlanWise Malolos
-
-**Project Type:** Web-Based Management System with GIS Integration
-
-**Domain:** Responsible Parenthood and Family Planning
-
-**Institution:** Bulacan State University
-
-**Project Location:** City of Malolos, Bulacan, Philippines
-
-**Repository:** PlanWise
-
-## Acknowledgment
-
-PlanWise Malolos is an academic capstone project developed to support the digital management of Responsible Parenthood and Family Planning operations. The project brings together web development, database management, geographic information systems, and reporting functionalities in a unified platform.
-
----
-
-*For academic and development purposes. Actual functionality and system requirements are subject to the current project implementation.*
+- **Project Name:** PlanWise Malolos
+- **Project Type:** Web-Based Management System with GIS Integration
+- **Domain:** Responsible Parenthood and Family Planning
+- **Institution:** Bulacan State University
+- **Project Location:** City of Malolos, Bulacan, Philippines
+- **Repository:** PlanWise
+````[cite: 2, 3, 4, 5, 6, 7, 8, 9, 11]
